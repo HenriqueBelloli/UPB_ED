@@ -1,0 +1,149 @@
+# Proteção de dados da NorthMart
+
+## Âmbito e decisões
+
+Este documento cobre o inventário da Parte A da PA3, a retenção proposta e as decisões de minimização. A camada analítica deve conservar apenas os dados necessários para analisar vendas, qualidade e operação.
+
+As categorias usadas são:
+
+- **Identificador:** identifica diretamente ou permite ligar um registo a uma pessoa.
+- **Quase-identificador:** isoladamente pode não identificar uma pessoa, mas pode fazê-lo quando combinado com outros campos.
+- **Não pessoal:** não identifica uma pessoa no contexto da análise.
+
+## Retenção
+
+| Dado | Prazo proposto | Justificação |
+|---|---:|---|
+| Vendas e dados ligados às vendas | 5 anos depois da compra | Permite analisar tendências e sazonalidade durante vários anos, sem conservar indefinidamente dados pessoais na camada analítica. |
+| Respostas brutas da API em `data/raw/` | 30 dias depois da carga verificada | A raw é necessária para reprocessamento e auditoria recente, mas não deve ser arquivo permanente. |
+| Contactos dos sellers | Durante o contrato e mais 5 anos | Podem ser necessários para a relação operacional e para obrigações posteriores, mas não entram nos marts. |
+
+Os prazos são uma política proposta para a camada analítica. Um pedido de apagamento prevalece sobre estes prazos e deve ser aplicado imediatamente.
+
+## Raw orders
+
+| Campo | Classe | Tratamento | Finalidade | Retenção |
+|---|---|---|---|---:|
+| `order_id` | Identificador indireto | Mantido como chave técnica | Identificar a encomenda e garantir a unicidade dos itens | 5 anos |
+| `customer_id` | Identificador | Pseudonimizado nos marts | Ligar a encomenda ao cliente | 30 dias em raw; 5 anos protegido |
+| `order_status` | Não pessoal | Mantido | Analisar o estado operacional | 5 anos |
+| `order_purchase_timestamp` | Quase-identificador | Mantido com a granularidade necessária | Analisar vendas por período | 5 anos |
+| `order_approved_at` | Quase-identificador | Mantido se necessário | Analisar o tempo de aprovação | 5 anos |
+| `order_delivered_carrier_date` | Quase-identificador | Mantido se necessário | Analisar o tempo até à transportadora | 5 anos |
+| `order_delivered_customer_date` | Quase-identificador | Mantido se necessário | Analisar o tempo de entrega | 5 anos |
+| `order_estimated_delivery_date` | Não pessoal | Mantido | Comparar previsão e entrega | 5 anos |
+
+## Raw API orders
+
+| Campo | Classe | Tratamento | Finalidade | Retenção |
+|---|---|---|---|---:|
+| `order_id` | Identificador indireto | Mantido como chave técnica | Identificar a encomenda | 30 dias em raw; 5 anos no mart |
+| `order_item_id` | Não pessoal | Mantido | Identificar o item dentro da encomenda | 5 anos |
+| `customer_id` | Identificador | Pseudonimizado nos modelos dbt | Ligar o item ao cliente | 30 dias em raw; 5 anos protegido |
+| `product_id` | Não pessoal | Mantido | Ligar o item ao produto | 5 anos |
+| `seller_id` | Identificador indireto do seller | Mantido como chave técnica | Ligar o item ao seller | 5 anos |
+| `order_status` | Não pessoal | Mantido | Analisar o estado da encomenda | 5 anos |
+| `order_purchase_timestamp` | Quase-identificador | Mantido | Analisar o momento da compra | 5 anos |
+| `price` | Não pessoal | Mantido | Calcular receita | 5 anos |
+| `freight_value` | Não pessoal | Mantido | Calcular o valor do frete | 5 anos |
+| `_run_date` | Não pessoal | Mantido temporariamente | Identificar o lote processado | 30 dias em raw |
+| `_source_file` | Não pessoal | Mantido temporariamente | Auditoria da origem | 30 dias em raw |
+| `_loaded_at` | Não pessoal | Mantido temporariamente | Auditoria da carga | 30 dias em raw |
+
+## Raw customers
+
+| Campo | Classe | Tratamento | Finalidade | Retenção |
+|---|---|---|---|---:|
+| `customer_id` | Identificador | Pseudonimizado nos marts | Ligar o cliente à encomenda | 30 dias em raw; 5 anos protegido |
+| `customer_unique_id` | Identificador | Pseudonimizado nos marts | Contar pessoas e compras recorrentes | 30 dias em raw; 5 anos protegido |
+| `customer_zip_code_prefix` | Quase-identificador | Removido dos marts | Localização detalhada | 30 dias em raw |
+| `customer_city` | Quase-identificador | Removida dos marts | Localização detalhada | 30 dias em raw |
+| `customer_state` | Quase-identificador | Generalizado e mantido | Análise geográfica por estado | 5 anos |
+
+Os estados têm pelo menos 46 clientes, por isso o estado generalizado oferece maior proteção do que cidade ou código postal. As cidades e os códigos postais não entram na dimensão protegida.
+
+## Raw seller profiles
+
+| Campo | Classe | Tratamento | Finalidade | Retenção |
+|---|---|---|---|---:|
+| `seller_id` | Identificador indireto | Mantido como chave técnica | Ligar o seller aos itens vendidos | 5 anos |
+| `updated_at` | Quase-identificador | Usado para escolher a versão mais recente | Deduplicar perfis | 30 dias em raw |
+| `profile.tier` | Não pessoal | Mantido | Analisar o segmento do seller | 5 anos |
+| `profile.joined_on` | Quase-identificador | Mantido para validação de negócio | Confirmar que não há vendas antes da entrada | 5 anos |
+| `contact.email` | Identificador direto | Fora dos marts | Contacto operacional | Durante o contrato + 5 anos |
+| `contact.phone` | Identificador direto | Fora dos marts | Contacto operacional | Durante o contrato + 5 anos |
+| `shipping.carriers` | Não pessoal | Mantido | Analisar transportadoras | 5 anos |
+| `shipping.handling_days` | Não pessoal | Mantido | Analisar o tempo de preparação | 5 anos |
+
+## Dados que ficam fora dos marts
+
+- `customer_id` e `customer_unique_id` em claro;
+- cidade e código postal do cliente;
+- email e telefone dos sellers;
+- comentários e títulos livres das reviews;
+- qualquer campo pessoal que não seja necessário para uma métrica ou regra de negócio.
+
+## Estratégias de proteção
+
+- O cliente será pseudonimizado com hash com chave, calculado no dbt através de uma função Python que lê `NORTHMART_HASH_KEY` do ambiente.
+- A chave fica fora do repositório, do zip e da base de dados.
+- A localização será generalizada para `state`.
+- A exclusão usará um novo identificador aleatório para manter as vendas sem manter a ligação à pessoa apagada.
+
+O hash com chave é pseudonimização, não anonimização completa: quem possuir a chave consegue voltar a calcular o mesmo pseudónimo. Por isso, o resultado continua a ser tratado como dado pessoal.
+
+## Implementação A2 em dbt
+
+O perfil DuckDB carrega `dbt/plugins/northmart_udfs.py` como plugin local. O plugin
+regista a função SQL `keyed_hash`, que calcula HMAC-SHA256 com a chave existente em
+`NORTHMART_HASH_KEY`. Se a variável não existir, estiver vazia ou for demasiado
+curta, a ligação do dbt falha antes de executar os modelos.
+
+O fluxo protegido é:
+
+1. `stg_customers` lê `raw_customers`, calcula `customer_hash` e
+   `customer_unique_hash`, mantém apenas o estado e atribui a chave técnica
+   `customer_key` de forma determinística.
+2. `dim_customer` publica apenas `customer_key`, os dois hashes e
+   `customer_state`; não publica `customer_id`, `customer_unique_id`, cidade ou
+   código postal.
+3. `stg_api_orders` transforma `customer_id` em `customer_hash` e não expõe o
+   identificador original à camada analítica.
+4. `fact_sales` liga ao cliente através de `customer_hash` e usa `customer_key`
+   como chave substituta.
+
+Assim, a chave não é guardada no repositório, no DuckDB ou nos marts. O resultado
+é pseudonimizado: a mesma entrada produz o mesmo hash para permitir joins, mas
+alguém que obtenha a chave ainda pode recalculá-lo. A generalização da localização
+para o estado reduz a precisão sem impedir análises geográficas agregadas.
+
+## Implementação A3 — direito ao apagamento
+
+O script `src/erase_customer.py` recebe um `customer_id`, localiza o respetivo
+`customer_unique_id` e inclui todos os `customer_id` associados à mesma pessoa.
+Antes de alterar dados, calcula contagens em `raw_customers`, `raw_orders`,
+`raw_api_orders`, `raw_reviews`, `dim_customer`, `fact_sales`, nos JSON da raw e
+nos dois formatos Parquet.
+
+Durante uma transação DuckDB:
+
+- elimina o cliente de `raw_customers`;
+- elimina as reviews dos pedidos relacionados;
+- substitui o `customer_id` em `raw_orders` e `raw_api_orders` por um UUID aleatório;
+- substitui os identificadores correspondentes nos JSON da API;
+- remove a linha antiga de `dim_customer`;
+- cria uma linha `ANON` com novo hash e nova surrogate key;
+- aponta as vendas existentes para essa nova surrogate key, preservando linhas e receita;
+- regista a execução sem guardar uma tabela de correspondência.
+
+Os Parquet são reescritos para trocar a surrogate key antiga pela chave anónima.
+O modo `--dry-run` mostra o impacto sem modificar dados. A evidência da execução
+deve ser guardada com:
+
+```powershell
+python src\erase_customer.py CUSTOMER_ID > evidence\erasure_before_after.txt
+```
+
+O script não apaga o cliente diretamente sem um identificador fornecido pelo
+operador. A eliminação física dos ficheiros de origem versionados, se existirem,
+e a remoção do histórico Git devem ser tratadas separadamente.

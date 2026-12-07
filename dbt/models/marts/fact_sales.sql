@@ -22,8 +22,8 @@ SELECT
     s.freight_value,
     round(s.price + s.freight_value, 2) AS total_value
 FROM {{ ref('stg_api_orders') }} AS s
-LEFT JOIN {{ source('northmart', 'dim_customer') }} AS c
-    ON s.customer_id = c.customer_id
+LEFT JOIN {{ ref('dim_customer') }} AS c
+    ON s.customer_hash = c.customer_hash
 LEFT JOIN {{ source('northmart', 'dim_product') }} AS p
     ON s.product_id = p.product_id
 LEFT JOIN {{ source('northmart', 'dim_seller') }} AS se

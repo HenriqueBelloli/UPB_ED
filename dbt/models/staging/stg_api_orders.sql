@@ -1,9 +1,9 @@
-{{ config(materialized='view') }}
+{{ config(materialized='table') }}
 
 SELECT
     trim(order_id) AS order_id,
     try_cast(order_item_id AS BIGINT) AS order_item_id,
-    trim(customer_id) AS customer_id,
+       keyed_hash(trim(customer_id)) AS customer_hash,
     trim(product_id) AS product_id,
     trim(seller_id) AS seller_id,
     lower(trim(order_status)) AS order_status,

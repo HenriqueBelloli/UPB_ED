@@ -1,0 +1,13 @@
+PA3 A3 — verificações de preservação após a eliminação
+
+- fact_sales: 357 linhas; receita total: 49575.72
+- dim_customer: 99441 linhas; linha ANON criada: 1
+- raw_orders com token erased_: 1
+- raw_api_orders com token erased_: 1
+- erasure_register: 1 registo
+- fact_sales.parquet: 112650 linhas; receita total: 15843553.24
+
+O ficheiro erasure_before_after.txt contém as contagens específicas do cliente
+antes e depois. As contagens after iguais a zero significam que já não existe
+qualquer ligação ao identificador antigo; as linhas de vendas permanecem com
+uma nova surrogate key anónima.

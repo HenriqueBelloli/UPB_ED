@@ -6,3 +6,7 @@ northmart:
       path: "{{ env_var('NORTHMART_DB') }}"
       schema: main
       threads: 1
+      module_paths:
+        - plugins
+      plugins:
+        - module: northmart_udfs

@@ -1,0 +1,27 @@
+PA3 — A2: proteção no dbt
+
+Data: 2026-12-07
+
+Verificações executadas localmente no Windows:
+
+1. Com NORTHMART_HASH_KEY carregada a partir de %USERPROFILE%\.northmart\hash_key:
+   dbt build --select stg_customers dim_customer stg_api_orders fact_sales --full-refresh --vars "{run_date: 2018-05-03}"
+   Resultado: PASS=34, WARN=0, ERROR=0.
+
+2. Reexecução incremental dos quatro modelos:
+   Resultado: PASS=4, WARN=0, ERROR=0.
+
+3. Verificação da proteção:
+   - dim_customer: customer_key, customer_hash, customer_unique_hash, customer_state
+   - stg_api_orders: customer_hash, sem customer_id
+   - fact_sales: customer_key, sem customer_id
+   - comparação HMAC-SHA256 com a chave local: hash_match=True
+   - marts_have_direct_customer_id=False
+   - fact_sales: 357 linhas; receita total: 49575.72
+
+4. Sem a variável NORTHMART_HASH_KEY:
+   dbt debug --profiles-dir .
+   Resultado esperado e observado: Connection test ERROR —
+   NORTHMART_HASH_KEY is required to build protected NorthMart models.
+
+Nota: a chave nunca é registada neste ficheiro nem no repositório.

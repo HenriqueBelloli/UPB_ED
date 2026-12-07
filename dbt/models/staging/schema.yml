@@ -17,13 +17,13 @@ models:
         tests:
           - not_null
 
-      - name: customer_id
+      - name: customer_hash
         tests:
           - not_null
           - relationships:
               arguments:
-                to: "{{ source('northmart', 'dim_customer') }}"
-                field: customer_id
+                to: "{{ ref('dim_customer') }}"
+                field: customer_hash
 
       - name: product_id
         tests:
@@ -75,4 +75,37 @@ models:
               arguments:
                 min_value: 0
                 inclusive: true
+
+  - name: stg_customers
+    description: Identificadores de clientes protegidos por HMAC e localização generalizada.
+    columns:
+      - name: customer_key
+        tests:
+          - not_null
+          - unique
+      - name: customer_hash
+        tests:
+          - not_null
+          - unique
+      - name: customer_unique_hash
+        tests:
+          - not_null
+      - name: customer_state
+        tests:
+          - not_null
+
+  - name: dim_customer
+    description: Dimensão de cliente sem identificadores diretos nem localização detalhada.
+    columns:
+      - name: customer_key
+        tests:
+          - not_null
+          - unique
+      - name: customer_hash
+        tests:
+          - not_null
+          - unique
+      - name: customer_unique_hash
+        tests:
+          - not_null
 
