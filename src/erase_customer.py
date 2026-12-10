@@ -21,7 +21,6 @@ import os
 import shutil
 import tempfile
 import uuid
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -205,6 +204,31 @@ def rewrite_parquet(
             destination.replace(path)
 
 
+def totals(con: duckdb.DuckDBPyConnection, repo: Path) -> dict[str, Any]:
+    """Totais que NÃO podem mudar: a exclusão apaga a pessoa, não as vendas."""
+    curated = repo / "data" / "curated"
+    fact = con.execute(
+        "select count(*), round(sum(total_value), 2) from fact_sales"
+    ).fetchone()
+    parquet = con.execute(
+        "select count(*), round(sum(total_value), 2) from read_parquet(?)",
+        [str(curated / "fact_sales.parquet")],
+    ).fetchone()
+    partitioned = con.execute(
+        "select count(*), round(sum(total_value), 2) from read_parquet(?, hive_partitioning=true)",
+        [str(curated / "fact_sales_partitioned" / "*" / "*.parquet")],
+    ).fetchone()
+    return {
+        "fact_sales_linhas": fact[0],
+        "fact_sales_receita": fact[1],
+        "dim_customer_linhas": count_query(con, "select count(*) from dim_customer", []),
+        "parquet_linhas": parquet[0],
+        "parquet_receita": parquet[1],
+        "parquet_particionado_linhas": partitioned[0],
+        "parquet_particionado_receita": partitioned[1],
+    }
+
+
 def execute(repo: Path, db_path: Path, customer_id: str, dry_run: bool) -> dict[str, Any]:
     key = read_key()
     files = raw_json_files(repo)
@@ -215,54 +239,52 @@ def execute(repo: Path, db_path: Path, customer_id: str, dry_run: bool) -> dict[
         if dry_run:
             return {"dry_run": True, "before": before, "customer_ids_count": len(impact["customer_ids"])}
 
+        # Token aleatório novo, sem nenhuma tabela que o ligue ao id antigo
         replacement = f"erased_{uuid.uuid4().hex}"
         replacement_hash = keyed_hash(replacement, key)
         old_keys = impact["old_dim_keys"]
         max_key = count_query(con, "select coalesce(max(customer_key), 0) from dim_customer", [])
         replacement_key = max_key + 1
         order_ids = sorted(impact["order_ids"])
-        ids = sorted(impact["customer_ids"])
-        id_marks = ", ".join("?" for _ in ids)
-        order_marks = ", ".join("?" for _ in order_ids)
+        totals_before = totals(con, repo)
 
-        con.execute("begin transaction")
+        # Parâmetros do sql/erase_customer.sql, em tabelas temporárias
+        con.execute("create temp table erase_ids (customer_id varchar)")
+        con.executemany("insert into erase_ids values (?)", [[i] for i in sorted(impact["customer_ids"])])
+        con.execute("create temp table erase_orders (order_id varchar)")
+        con.executemany("insert into erase_orders values (?)", [[o] for o in order_ids])
+        con.execute("create temp table erase_old (customer_hash varchar, customer_key integer)")
+        con.executemany(
+            "insert into erase_old select customer_hash, customer_key from dim_customer where customer_hash = ?",
+            [[h] for h in impact["old_hashes"]],
+        )
+        con.execute(
+            "create temp table erase_new as select ? as token, ? as token_hash, "
+            "cast(? as integer) as customer_key, cast(? as integer) as orders_affected",
+            [replacement, replacement_hash, replacement_key, len(order_ids)],
+        )
+
+        # A parte relacional (raw e marts), numa transação
         try:
-            con.execute(f"delete from raw_reviews where order_id in ({order_marks})", order_ids)
-            con.execute(f"delete from raw_customers where customer_id in ({id_marks})", ids)
-            con.execute(f"update raw_orders set customer_id = ? where customer_id in ({id_marks})", [replacement, *ids])
-            con.execute(f"update raw_api_orders set customer_id = ? where customer_id in ({id_marks})", [replacement, *ids])
-            if old_keys:
-                key_marks = ", ".join("?" for _ in old_keys)
-                con.execute(f"update fact_sales set customer_key = ? where customer_key in ({key_marks})", [replacement_key, *old_keys])
-                hash_marks = ", ".join("?" for _ in impact["old_hashes"])
-                con.execute(f"delete from dim_customer where customer_hash in ({hash_marks})", impact["old_hashes"])
-            con.execute(
-                "insert into dim_customer values (?, ?, ?, ?)",
-                [replacement_key, replacement_hash, replacement_hash, "ANON"],
-            )
-            con.execute(
-                "create table if not exists erasure_register (erasure_id varchar, erased_at timestamp, replacement_hash varchar, replacement_customer_key integer, orders_affected integer)"
-            )
-            con.execute(
-                "insert into erasure_register values (?, ?, ?, ?, ?)",
-                [uuid.uuid4().hex, datetime.now(timezone.utc), replacement_hash, replacement_key, len(order_ids)],
-            )
-            con.execute("commit")
+            con.execute((repo / "sql" / "erase_customer.sql").read_text(encoding="utf-8"))
         except Exception:
             con.execute("rollback")
             raise
 
+        # Os arquivos: JSON da raw e Parquet dos exports
         rewrite_json(files, impact["customer_ids"], replacement)
         rewrite_parquet(con, repo / "data" / "curated" / "fact_sales.parquet", old_keys, replacement_key)
         rewrite_parquet(con, repo / "data" / "curated" / "fact_sales_partitioned", old_keys, replacement_key)
         after = counts(con, impact, files, repo)
         return {
             "dry_run": False,
-            "before": before,
-            "after": after,
             "customer_ids_count": len(impact["customer_ids"]),
             "orders_affected": len(order_ids),
             "replacement_customer_key": replacement_key,
+            "before": before,
+            "after": after,
+            "totals_before": totals_before,
+            "totals_after": totals(con, repo),
         }
     finally:
         con.close()

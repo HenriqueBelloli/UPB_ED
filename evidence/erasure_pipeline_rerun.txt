@@ -1,0 +1,17 @@
+PA3 — pipeline depois da exclusão (dia 2018-05-03, que tinha itens do cliente apagado)
+
+20:37:17  1 of 2 OK created sql table model main.stg_api_orders .......................... [OK in 0.14s]
+20:37:18  2 of 2 OK created sql table model main.stg_customers ........................... [OK in 0.67s]
+20:37:18  Done. PASS=2 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=2
+20:37:22  Done. PASS=30 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=30
+20:37:25  1 of 2 OK created sql incremental model main.dim_customer ...................... [OK in 0.24s]
+20:37:25  2 of 2 OK created sql incremental model main.fact_sales ........................ [OK in 0.11s]
+20:37:25  Done. PASS=2 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=2
+
+Depois de rodar o pipeline de novo:
+  fact_sales (linhas, receita): (4059, 596325.78)
+  dim_customer (linhas): 99435
+  vendas na linha ANON: 4
+  o id apagado em raw_customers/raw_orders/raw_api_orders: 0
+  fato sem par na dim_customer: 0
+  registro de exclusões: (1, 7)

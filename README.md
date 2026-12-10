@@ -562,4 +562,119 @@ A tarefa mais lenta é o `dbt_staging` (4,06 s em média). Com cerca de 300 iten
 
 ## PA3 — Proteção de dados e exploração de ferramenta
 
+### Parte A — Proteção de dados
+
+Documento completo (inventário, retenção, estratégias e limitações): [`architecture/data_protection.md`](architecture/data_protection.md).
+
+#### Preparar (uma vez)
+
+**1. Chave do hash, fora do repositório.** Ela nunca vai para o git, para o zip nem para o banco:
+
+```bash
+mkdir -p ~/.northmart && chmod 700 ~/.northmart
+openssl rand -hex 32 > ~/.northmart/hash_key      # ou a chave que o grupo já usa
+chmod 600 ~/.northmart/hash_key
+```
+
+O `pa2_env.sh` lê esse arquivo e exporta `NORTHMART_HASH_KEY`. Sem a chave, o ambiente acusa erro e o dbt não roda.
+
+**2. Trocar a `dim_customer` da PA1 pela protegida.** Só a dimensão, a partir de `dbt/`:
+
+```bash
+dbt run --select stg_customers dim_customer --full-refresh --vars '{run_date: 2018-05-03}' --profiles-dir .
+```
+
+A numeração das chaves é a mesma da PA1, então a `fact_sales` continua ligada. **Nunca usar `--full-refresh` na `fact_sales`:** ele recria a fato só com o dia pedido.
+
+#### Tarefa 1 — Inventário de dados pessoais
+
+Cada campo de `raw_orders`, `raw_api_orders`, `raw_customers` e `raw_seller_profiles` está classificado como identificador, quase-identificador ou não pessoal. O inventário também registra o tratamento de cada um, a finalidade e o prazo de retenção: [`architecture/data_protection.md`](architecture/data_protection.md).
+
+Os prazos seguem o RGPD e a Lei n.º 58/2019, com a justificativa no documento:
+
+| Dado | Prazo |
+|---|---|
+| Vendas na camada analítica | 5 anos |
+| Respostas brutas da API | 30 dias |
+| Contatos dos sellers | Duração do contrato + 5 anos |
+
+#### Tarefa 2 — Proteção no pipeline
+
+- **Identificador do cliente:** um hash com chave, HMAC-SHA256.
+  - A função `keyed_hash` é registrada no DuckDB pelo plugin [`dbt/plugins/northmart_udfs.py`](dbt/plugins/northmart_udfs.py), e a chave é lida de `NORTHMART_HASH_KEY`.
+  - A chave nunca aparece no SQL, nos modelos nem no banco.
+  - O [`stg_customers`](dbt/models/staging/stg_customers.sql) e o [`stg_api_orders`](dbt/models/staging/stg_api_orders.sql) trocam o `customer_id` pelo `customer_hash`.
+  - A [`fact_sales`](dbt/models/marts/fact_sales.sql) liga ao cliente pelo hash.
+- **Localização do cliente:** generalizada para o estado. A cidade e o CEP saem da dimensão.
+  - Todo estado tem pelo menos 46 clientes.
+  - 2 499 cidades têm menos de 5 clientes, e nelas a cidade quase identifica a pessoa.
+- **Dimensão protegida:** a [`dim_customer`](dbt/models/marts/dim_customer.sql) tem só `customer_key`, `customer_hash`, `customer_unique_hash` e `customer_state`.
+  - Ela é incremental e as chaves nunca mudam: só entram clientes novos. Se a dimensão fosse recalculada inteira, apagar um cliente mudaria a numeração dos seguintes.
+- **Texto livre:** os comentários e títulos das reviews ficam só na `raw_reviews`; nenhum modelo dbt os lê.
+  - O [`tests/check_marts_sem_dados_pessoais.py`](tests/check_marts_sem_dados_pessoais.py) confere pelos nomes das colunas e pelos valores que nenhum mart tem id de cliente, CEP, cidade, email, telefone ou texto livre: [`evidence/marts_sem_dados_pessoais.txt`](evidence/marts_sem_dados_pessoais.txt).
+- **Verificação:** [`evidence/pa3_a2_protection.txt`](evidence/pa3_a2_protection.txt).
+  - O hash da dimensão confere com o HMAC do `customer_id` em 4 059 de 4 059 vendas.
+  - Os 30 testes passam no dia 03, e o dia 09 continua barrado pelos mesmos 3 testes da PA2.
+
+**Por que o resultado é pseudonimizado, e não anonimizado.** Pseudonimizar é substituir o identificador por outro valor, de modo que os dados só voltam à pessoa com uma informação adicional guardada à parte (RGPD, art. 4.º, n.º 5). É o nosso caso:
+1. **Com a chave, a ligação volta.** Quem tem a chave e um `customer_id` calcula o mesmo hash e acha as compras da pessoa. Por isso a chave fica fora do repositório.
+2. **O hash é estável.** O mesmo cliente tem sempre o mesmo hash, e é isso que permite junções e contagens de clientes recorrentes. Mas também permite juntar todas as compras de uma pessoa.
+3. **Os quase-identificadores continuam lá.** O estado, junto com o horário exato da compra e o produto, ainda pode isolar uma pessoa.
+
+Os dados continuam sendo pessoais pelo RGPD (considerando 26) e precisam das mesmas proteções. Anonimizados seriam dados sem nenhuma forma razoável de voltar à pessoa, nem com a chave.
+
+#### Tarefa 3 — Exclusão (direito ao apagamento)
+
+```bash
+python src/erase_customer.py <customer_id> --dry-run     # só mostra o que seria apagado
+python src/erase_customer.py <customer_id>               # apaga
+```
+
+**Estratégia: apagar a pessoa, não as vendas.**
+- Os dados pessoais saem de todas as camadas.
+- Os pedidos ficam ligados a um **id aleatório novo**, sem nenhuma tabela que o ligue ao antigo, e a uma linha `ANON` da dimensão.
+- Assim, a receita e as contagens de vendas não mudam.
+- A comparação com apagar as vendas e com o *crypto-shredding* está no [documento](architecture/data_protection.md).
+
+**Passos:**
+1. A partir do id recebido, acha **todos** os `customer_id` da mesma pessoa pelo `customer_unique_id`. Na Olist, cada pedido tem um `customer_id` próprio.
+2. Executa o [`sql/erase_customer.sql`](sql/erase_customer.sql) numa transação:
+   - apaga a pessoa da `raw_customers` e as reviews dela, que têm texto livre;
+   - troca o id pelo token na `raw_orders` e na `raw_api_orders`;
+   - cria a linha `ANON` na `dim_customer`, passa as vendas para ela e apaga as linhas antigas;
+   - registra a exclusão em `erasure_register`, sem guardar o id.
+3. Reescreve os JSON de `data/raw/` e os Parquet de `data/curated/` (o arquivo único e as partições).
+
+**Execução:** o cliente `852e5ea6e9d74416ddf88bdbdb3189b9` é uma pessoa com 7 `customer_id` ([`evidence/erasure_before_after.txt`](evidence/erasure_before_after.txt)).
+
+| Camada | Antes | Depois |
+|---|---:|---:|
+| `raw_customers` | 7 | 0 |
+| `raw_orders` | 7 | 0 |
+| `raw_api_orders` | 4 | 0 |
+| `raw_reviews` | 7 | 0 |
+| JSON em `data/raw/` (itens) | 4 | 0 |
+| `dim_customer` | 7 | 0 |
+| `fact_sales` | 4 | 0 |
+| `fact_sales.parquet` | 12 | 0 |
+| Parquet particionado | 12 | 0 |
+
+**Totais que não mudaram:**
+- a `fact_sales` tem 4 059 linhas antes e depois, com a receita de 596 325,78;
+- os Parquet têm 112 650 linhas antes e depois;
+- a `dim_customer` passou de 99 441 para 99 435 linhas: saíram 7 e entrou a `ANON`.
+
+Depois da exclusão, o pipeline rodou de novo para o dia 03, que tinha itens dela ([`evidence/erasure_pipeline_rerun.txt`](evidence/erasure_pipeline_rerun.txt)):
+- os 30 testes passaram;
+- as 4 vendas continuam na linha `ANON`;
+- o id apagado não voltou.
+
+**Limitações** (detalhes no documento):
+- os CSV de `data/source/` são a cópia da origem, que o enunciado proíbe editar;
+- recarregar a raw a partir deles traria o cliente de volta;
+- o banco da PA1 é outra cópia e deve ser apagado;
+- as versões antigas dos Parquet continuam no histórico do git.
+
+### Parte B — Exploração de ferramenta
+
 _A preencher._

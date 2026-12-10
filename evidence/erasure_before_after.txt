@@ -1,15 +1,27 @@
+PA3 — Tarefa 3: exclusão de um cliente
+Data: 2026-12-10 20:37
+Comando: python src/erase_customer.py 852e5ea6e9d74416ddf88bdbdb3189b9
+
+O id pertence a uma pessoa com 7 customer_id (7 pedidos). O script acha
+todos pelo customer_unique_id e apaga a pessoa em todas as camadas.
+before/after: linhas ligadas à pessoa em cada camada.
+totals_before/totals_after: totais que não podem mudar (as vendas ficam).
+
 {
   "dry_run": false,
+  "customer_ids_count": 7,
+  "orders_affected": 7,
+  "replacement_customer_key": 99442,
   "before": {
-    "raw_customers": 1,
-    "raw_orders": 1,
-    "raw_api_orders": 1,
-    "raw_reviews": 1,
-    "dim_customer": 1,
-    "fact_sales": 1,
-    "raw_json_items": 1,
-    "curated_parquet": 1,
-    "curated_parquet_partitioned": 1
+    "raw_customers": 7,
+    "raw_orders": 7,
+    "raw_api_orders": 4,
+    "raw_reviews": 7,
+    "dim_customer": 7,
+    "fact_sales": 4,
+    "raw_json_items": 4,
+    "curated_parquet": 12,
+    "curated_parquet_partitioned": 12
   },
   "after": {
     "raw_customers": 0,
@@ -22,7 +34,22 @@
     "curated_parquet": 0,
     "curated_parquet_partitioned": 0
   },
-  "customer_ids_count": 1,
-  "orders_affected": 1,
-  "replacement_customer_key": 99442
+  "totals_before": {
+    "fact_sales_linhas": 4059,
+    "fact_sales_receita": 596325.78,
+    "dim_customer_linhas": 99441,
+    "parquet_linhas": 112650,
+    "parquet_receita": 15843553.24,
+    "parquet_particionado_linhas": 112650,
+    "parquet_particionado_receita": 15843553.24
+  },
+  "totals_after": {
+    "fact_sales_linhas": 4059,
+    "fact_sales_receita": 596325.78,
+    "dim_customer_linhas": 99435,
+    "parquet_linhas": 112650,
+    "parquet_receita": 15843553.24,
+    "parquet_particionado_linhas": 112650,
+    "parquet_particionado_receita": 15843553.24
+  }
 }

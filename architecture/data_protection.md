@@ -20,6 +20,18 @@ As categorias usadas são:
 
 Os prazos são uma política proposta para a camada analítica. Um pedido de apagamento prevalece sobre estes prazos e deve ser aplicado imediatamente.
 
+### Base legal dos prazos (Portugal)
+
+Em Portugal aplicam-se o RGPD (Regulamento (UE) 2016/679) e a Lei n.º 58/2019, que o executa na ordem jurídica nacional; a autoridade de controlo é a CNPD.
+
+- **Limitação da conservação** (RGPD, art. 5.º, n.º 1, al. e)): os dados pessoais só podem ser conservados enquanto forem necessários para a finalidade. Sem prazo fixado por lei, o prazo é o necessário para a finalidade (Lei 58/2019, art. 21.º).
+- **A obrigação de 10 anos não é da camada analítica.** O dever de conservar a contabilidade e os documentos fiscais durante 10 anos (CIRC, art. 123.º) recai sobre o sistema de faturação, que é o registo legal das vendas. A camada analítica é uma cópia para análise e não substitui esse registo.
+- **Porquê 5 anos para as vendas.** A finalidade da camada analítica é comparar vendas, tendências e sazonalidade entre anos. Cinco anos cobrem vários ciclos anuais completos; dados mais antigos já não mudam decisões e só aumentam o risco em caso de fuga. Os dados são conservados pseudonimizados, o que o RGPD indica como garantia adequada para tratamento estatístico (art. 89.º, n.º 1).
+- **Porquê 30 dias para a raw.** As respostas da API só servem para reprocessar dias recentes (por exemplo, depois de um incidente como o de 2018-05-09). Depois de a carga estar verificada, guardar o `customer_id` em claro deixa de ter finalidade.
+- **Aplicação ("rotação").** Ao fim do prazo, os dados de cada cliente são tratados com o mesmo procedimento do apagamento (`src/erase_customer.py`): a pessoa sai e as vendas ficam anónimas.
+
+Nota: como os dados da Olist são de 2016 a 2018, com a data de hoje todas as vendas já passaram dos 5 anos; numa operação real, seriam anonimizadas.
+
 ## Raw orders
 
 | Campo | Classe | Tratamento | Finalidade | Retenção |
@@ -151,6 +163,33 @@ python src/erase_customer.py CUSTOMER_ID > evidence/erasure_before_after.txt
 Correr no Ubuntu (WSL), com `source pa2_env.sh`. No PowerShell, o `>` grava em
 UTF-16 e o ficheiro deixa de ser legível no GitHub.
 
-O script não apaga o cliente diretamente sem um identificador fornecido pelo
-operador. A eliminação física dos ficheiros de origem versionados, se existirem,
-e a remoção do histórico Git devem ser tratadas separadamente.
+As operações relacionais estão em `sql/erase_customer.sql`; o script prepara os
+parâmetros em tabelas temporárias, executa esse SQL numa transação e depois
+reescreve os ficheiros.
+
+### Porquê esta estratégia
+
+| Opção | O que acontece | Decisão |
+|---|---|---|
+| Apagar o cliente e as vendas dele | A pessoa sai, mas a receita, as quantidades e os totais históricos mudam; os relatórios já publicados deixam de bater | Rejeitada |
+| Apagar só os dados pessoais e trocar o id por um **novo id aleatório** (token), sem guardar a ligação | A pessoa sai de todas as camadas; as vendas ficam ligadas a um cliente `ANON`, por isso receita e contagens não mudam | **Escolhida** |
+| Cifrar os dados de cada cliente com uma chave própria e, no apagamento, destruir a chave (*crypto-shredding*) | Também torna os dados ilegíveis, mas exige gerir uma chave por cliente e cifrar cada campo | Não compensa na escala da NorthMart |
+
+O token é gerado ao acaso (UUID) e não existe nenhuma tabela que o ligue ao id
+antigo. Sem essa ligação, as vendas que ficam já não se referem a uma pessoa
+identificável; deixam de ser dados pessoais e podem continuar na análise.
+
+### Limitações
+
+- **`data/source/`**: os CSV da Olist são a cópia do sistema de origem e o
+  enunciado proíbe editá-los. Neste cenário, o apagamento na origem é feito pelo
+  sistema operacional da NorthMart.
+- **Recarga a partir da origem**: se a raw for recarregada de `data/source/`, o
+  cliente volta a aparecer, porque o registo de apagamentos guarda só o hash do
+  token, não o da pessoa. Para o impedir, seria preciso guardar o hash com chave
+  da pessoa numa lista de supressão e filtrá-lo no staging.
+- **Outras cópias**: o banco da PA1 (`data/northmart.duckdb`) é outra cópia com o
+  cliente em claro e sem a proteção da PA3. Como pode ser reconstruído a partir
+  da origem, a política é apagá-lo depois da PA1, em vez de manter duas cópias.
+- **Histórico do git**: as versões antigas dos Parquet continuam no histórico do
+  repositório. Removê-las exige reescrever o histórico.

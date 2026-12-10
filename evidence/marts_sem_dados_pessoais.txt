@@ -1,0 +1,19 @@
+=== 1. Nomes das colunas dos marts
+fact_sales    order_id, order_item_id, date_key, customer_key, product_key, seller_key, order_status, price, freight_value, total_value
+              colunas proibidas: nenhuma
+dim_customer  customer_key, customer_hash, customer_unique_hash, customer_state
+              colunas proibidas: nenhuma
+dim_seller    seller_key, seller_id, zip_code_prefix, city, state, tier, joined_on, handling_days
+              colunas proibidas: nenhuma
+dim_product   product_key, product_id, category_name, category_name_english, name_length, description_length, photos_qty, weight_g, length_cm, height_cm, width_cm
+              colunas proibidas: nenhuma
+dim_date      date_key, full_date, year, quarter, month, month_name, year_month, day, day_of_week, day_name, is_weekend
+              colunas proibidas: nenhuma
+
+=== 2. Valores: algum id de cliente da raw dentro dos marts?
+colunas de texto verificadas em 5 tabelas
+
+=== 3. O texto livre fica só na raw
+raw_reviews tem: ['review_comment_title', 'review_comment_message'] -> nenhum modelo dbt lê a raw_reviews
+
+Resultado: OK, nenhum dado pessoal direto nos marts
