@@ -5,7 +5,7 @@ sources:
     schema: main
     tables:
       - name: raw_api_orders
+      - name: raw_customers
       - name: dim_date
-      - name: dim_customer
       - name: dim_product
       - name: dim_seller

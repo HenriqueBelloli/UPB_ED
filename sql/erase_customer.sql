@@ -1,0 +1,15 @@
+-- PA3 A3 — referência SQL do apagamento.
+--
+-- A operação completa é executada por src/erase_customer.py porque precisa de
+-- uma transação DuckDB, HMAC com chave do ambiente, UUID aleatório e reescrita
+-- de JSON/Parquet. Este ficheiro documenta as operações relacionais da mesma:
+--
+--   1. localizar todos os customer_id pelo customer_unique_id;
+--   2. apagar raw_customers e raw_reviews relacionados;
+--   3. substituir customer_id em raw_orders/raw_api_orders por token aleatório;
+--   4. retirar a linha antiga de dim_customer;
+--   5. criar uma linha ANON e atualizar fact_sales para a nova surrogate key;
+--   6. registar a execução sem guardar uma tabela de correspondência.
+--
+-- Não executar este ficheiro isoladamente: os parâmetros e a reescrita dos
+-- ficheiros são protegidos pelo script Python.

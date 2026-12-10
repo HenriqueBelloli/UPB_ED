@@ -17,6 +17,19 @@ export NORTHMART_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Banco DuckDB da PA2 (não versionado). Todos os passos usam este.
 export NORTHMART_DB="$NORTHMART_REPO/data/northmart_pa2.duckdb"
 
+# Chave privada da PA3: fica fora do repositório, do zip e da base DuckDB.
+# Sem a chave, o ambiente não deve executar os modelos protegidos.
+export NORTHMART_HASH_KEY_FILE="${NORTHMART_HASH_KEY_FILE:-$HOME/.northmart/hash_key}"
+if [[ ! -r "$NORTHMART_HASH_KEY_FILE" ]]; then
+    echo "ERRO: falta a chave privada em $NORTHMART_HASH_KEY_FILE" >&2
+    return 1 2>/dev/null || exit 1
+fi
+export NORTHMART_HASH_KEY="$(tr -d '\r\n' < "$NORTHMART_HASH_KEY_FILE")"
+if [[ -z "$NORTHMART_HASH_KEY" ]]; then
+    echo "ERRO: a chave privada está vazia" >&2
+    return 1 2>/dev/null || exit 1
+fi
+
 # Airflow: a configuração, o banco interno (SQLite) e os logs ficam no
 # Linux (~/airflow), porque o SQLite não se dá bem com /mnt/c.
 # As DAGs ficam no repositório, para irem para o git.
