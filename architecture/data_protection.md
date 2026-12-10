@@ -106,7 +106,11 @@ O fluxo protegido é:
    `customer_key` de forma determinística.
 2. `dim_customer` publica apenas `customer_key`, os dois hashes e
    `customer_state`; não publica `customer_id`, `customer_unique_id`, cidade ou
-   código postal.
+   código postal. É incremental e as chaves nunca mudam: a primeira carga
+   (ou `--full-refresh`) usa a mesma numeração da PA1; depois, só entram
+   clientes novos, com chaves a seguir à maior existente. Se a dimensão fosse
+   recalculada inteira, apagar um cliente da raw mudaria a numeração de todos
+   os seguintes e a `fact_sales` apontaria para o cliente errado.
 3. `stg_api_orders` transforma `customer_id` em `customer_hash` e não expõe o
    identificador original à camada analítica.
 4. `fact_sales` liga ao cliente através de `customer_hash` e usa `customer_key`
@@ -140,9 +144,12 @@ Os Parquet são reescritos para trocar a surrogate key antiga pela chave anónim
 O modo `--dry-run` mostra o impacto sem modificar dados. A evidência da execução
 deve ser guardada com:
 
-```powershell
-python src\erase_customer.py CUSTOMER_ID > evidence\erasure_before_after.txt
+```bash
+python src/erase_customer.py CUSTOMER_ID > evidence/erasure_before_after.txt
 ```
+
+Correr no Ubuntu (WSL), com `source pa2_env.sh`. No PowerShell, o `>` grava em
+UTF-16 e o ficheiro deixa de ser legível no GitHub.
 
 O script não apaga o cliente diretamente sem um identificador fornecido pelo
 operador. A eliminação física dos ficheiros de origem versionados, se existirem,

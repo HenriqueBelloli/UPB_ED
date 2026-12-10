@@ -35,3 +35,7 @@ dbt/target/
 dbt/logs/
 dbt/dbt_packages/
 dbt/.user.yml
+
+# Chave do hash (PA3): nunca dentro do repositório; fica em ~/.northmart/hash_key
+hash_key
+*.key

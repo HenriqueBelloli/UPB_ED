@@ -1,27 +1,30 @@
 PA3 — A2: proteção no dbt
 
-Data: 2026-12-07
+Data: 2026-12-10, no Ubuntu (WSL), com source pa2_env.sh
+(chave em ~/.northmart/hash_key, fora do repositório).
 
-Verificações executadas localmente no Windows:
+1. Migração do banco da PA2 (fato com 4 059 linhas do backfill):
+   dbt run --select stg_customers dim_customer --full-refresh
+   Resultado: PASS=2. Só a dimensão é recriada; a fato não.
 
-1. Com NORTHMART_HASH_KEY carregada a partir de %USERPROFILE%\.northmart\hash_key:
-   dbt build --select stg_customers dim_customer stg_api_orders fact_sales --full-refresh --vars "{run_date: 2018-05-03}"
-   Resultado: PASS=34, WARN=0, ERROR=0.
-
-2. Reexecução incremental dos quatro modelos:
-   Resultado: PASS=4, WARN=0, ERROR=0.
-
-3. Verificação da proteção:
+2. Verificação depois da migração:
    - dim_customer: customer_key, customer_hash, customer_unique_hash, customer_state
-   - stg_api_orders: customer_hash, sem customer_id
-   - fact_sales: customer_key, sem customer_id
-   - comparação HMAC-SHA256 com a chave local: hash_match=True
-   - marts_have_direct_customer_id=False
-   - fact_sales: 357 linhas; receita total: 49575.72
+     (sem customer_id, customer_unique_id, cidade e CEP)
+   - dim_customer: 99 441 linhas; soma das chaves igual à da PA1 (4944305961),
+     ou seja, a numeração não mudou
+   - fact_sales: 4 059 linhas, receita 596325.78, 0 chaves de cliente nulas,
+     0 linhas sem par na dim_customer
+   - o hash da dim_customer confere com o HMAC-SHA256 do customer_id da raw
+     em 4 059 de 4 059 itens da fato
 
-4. Sem a variável NORTHMART_HASH_KEY:
-   dbt debug --profiles-dir .
-   Resultado esperado e observado: Connection test ERROR —
-   NORTHMART_HASH_KEY is required to build protected NorthMart models.
+3. Pipeline com os modelos protegidos (os mesmos comandos da DAG):
+   - 2018-05-03: dbt run staging PASS=2; dbt test PASS=30; dbt run marts PASS=2
+   - 2018-05-09: dbt test ERROR=3 (os mesmos 3 testes da PA2); marts não rodou
+   - depois dos dois dias: fato com 4 059 linhas e soma das chaves da
+     dim_customer igual (as execuções incrementais não renumeram)
 
-Nota: a chave nunca é registada neste ficheiro nem no repositório.
+4. Sem a variável NORTHMART_HASH_KEY, a conexão do dbt falha:
+   "NORTHMART_HASH_KEY is required to build protected NorthMart models"
+   (verificado pela Maria em 2026-12-07).
+
+A chave nunca é gravada neste arquivo, no repositório ou no banco.

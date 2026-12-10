@@ -178,32 +178,31 @@ def rewrite_parquet(
 ) -> None:
     if not path.exists() or not old_keys:
         return
-    with tempfile.TemporaryDirectory(prefix="northmart_erasure_") as temp_name:
+    # Troca só a customer_key; o REPLACE mantém as colunas na ordem original.
+    key_marks = ",".join("?" for _ in old_keys)
+    new_key = f"case when customer_key in ({key_marks}) then ? else customer_key end as customer_key"
+    # A pasta temporária fica ao lado do arquivo (mesmo disco), para o
+    # rename final funcionar também no WSL (/tmp e /mnt/c são discos diferentes).
+    with tempfile.TemporaryDirectory(prefix="northmart_erasure_", dir=path.parent) as temp_name:
         temp = Path(temp_name)
         if path.is_file():
-            source = f"read_parquet('{path.as_posix()}')"
             destination = temp / path.name
             con.execute(
-                f"copy (select *, case when customer_key in ({','.join('?' for _ in old_keys)}) then ? else customer_key end as _new_customer_key from {source}) to ? (format parquet)",
-                [*old_keys, replacement_key, str(destination)],
+                f"copy (select * replace ({new_key}) from read_parquet(?)) to ? (format parquet)",
+                [*old_keys, replacement_key, str(path), str(destination)],
             )
-            con.execute(f"copy (select * exclude(customer_key), _new_customer_key as customer_key from read_parquet(?)) to ? (format parquet)", [str(destination), str(destination.with_suffix('.final.parquet'))])
-            destination.unlink()
-            destination.with_suffix(".final.parquet").replace(path)
+            destination.replace(path)
         else:
-            source = f"read_parquet('{(path / '*' / '*.parquet').as_posix()}', hive_partitioning=true)"
-            out_dir = temp / "partitioned"
-            out_dir.mkdir()
+            # Lê as partições (year_month vem do nome da pasta) e grava de novo
+            # com o mesmo PARTITION_BY do export da PA1.
+            destination = temp / path.name
             con.execute(
-                f"copy (select *, case when customer_key in ({','.join('?' for _ in old_keys)}) then ? else customer_key end as _new_customer_key from {source}) to ? (format parquet, partition_by(year_month), overwrite_or_ignore)",
-                [*old_keys, replacement_key, str(out_dir)],
-            )
-            con.execute(
-                "copy (select * exclude(customer_key), _new_customer_key as customer_key from read_parquet(?, hive_partitioning=true)) to ? (format parquet, partition_by(year_month), overwrite_or_ignore)",
-                [str(out_dir / "*" / "*.parquet"), str(temp / "final")],
+                f"copy (select * replace ({new_key}) from read_parquet(?, hive_partitioning=true)) "
+                "to ? (format parquet, partition_by (year_month))",
+                [*old_keys, replacement_key, str(path / "*" / "*.parquet"), str(destination)],
             )
             shutil.rmtree(path)
-            (temp / "final").replace(path)
+            destination.replace(path)
 
 
 def execute(repo: Path, db_path: Path, customer_id: str, dry_run: bool) -> dict[str, Any]:
