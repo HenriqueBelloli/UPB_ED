@@ -675,6 +675,39 @@ Depois da exclusão, o pipeline rodou de novo para o dia 03, que tinha itens del
 - o banco da PA1 é outra cópia e deve ser apagado;
 - as versões antigas dos Parquet continuam no histórico do git.
 
+#### Papéis e políticas de segurança
+
+Cada papel vê só o que precisa. As views estão em [`sql/security_policies.sql`](sql/security_policies.sql):
+
+```bash
+python src/run_sql.py sql/security_policies.sql     # cria as views
+python tests/check_roles.py                         # verifica os papéis
+```
+
+| Papel | Vê | View |
+|---|---|---|
+| Analista | Vendas sem nada que identifique o cliente ou o pedido (sem chave, hash nem `order_id`) | `v_sales_analyst` |
+| Seller | **Só as suas vendas**: filtro por linha com `SET VARIABLE seller_id`; sem identificação, nada | `v_sales_seller` |
+| DPO | O registro de exclusões, sem o id de ninguém | `v_dpo_erasures` |
+| Engenheiro de dados | Raw e marts; é o único com a chave | tabelas |
+
+Verificação ([`evidence/roles_check.txt`](evidence/roles_check.txt)):
+- **Analista:** a view tem as 4 059 vendas e a mesma receita da fato, sem nenhuma coluna de identificação.
+- **Sellers:** os dois sellers com mais vendas veem 184 e 122 linhas, exatamente as suas, e nenhuma linha em comum.
+- **Sem seller identificado:** a view fica vazia.
+
+O DuckDB não tem usuários nem `GRANT`, então a regra é aplicada pelas views. Num banco servidor, seriam `GRANT` por papel e *row-level security*.
+
+As 8 políticas e a justificativa de cada uma estão em [`architecture/data_protection.md`](architecture/data_protection.md#políticas):
+1. mínimo privilégio;
+2. o seller vê só as suas vendas;
+3. analistas sem identificadores;
+4. a chave fora do repositório;
+5. retenção;
+6. prazo de exclusão;
+7. texto livre fora dos marts;
+8. controle das cópias.
+
 ### Parte B — Exploração de ferramenta
 
 _A preencher._

@@ -1,0 +1,18 @@
+=== 1. Analista (v_sales_analyst)
+colunas: full_date, year_month, product_category, seller_state, seller_tier, customer_state, order_status, price, freight_value, total_value
+colunas que identificam cliente ou pedido: nenhuma
+fact_sales: 4059 linhas, receita 596325.78
+view:       4059 linhas, receita 596325.78
+
+=== 2. Seller (v_sales_seller)
+seller 7d13fca1…: vê 184 linhas (tem 184 na fato); linhas de outros sellers: 0
+seller 955fee92…: vê 122 linhas (tem 122 na fato); linhas de outros sellers: 0
+linhas em comum entre os dois sellers: 0
+sem seller identificado: 0 linhas (fica vazia)
+total da fato, para comparar: 4059 linhas
+
+=== 3. DPO (v_dpo_erasures)
+colunas: erasure_id, erased_at, orders_affected, replacement_customer_key
+exclusão em 2026-12-10 20:37: 7 pedidos, chave ANON 99442
+
+Resultado: OK, as views aplicam os papéis

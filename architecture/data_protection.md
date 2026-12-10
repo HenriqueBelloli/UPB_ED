@@ -104,6 +104,34 @@ Os estados têm pelo menos 46 clientes, por isso o estado generalizado oferece m
 
 O hash com chave é pseudonimização, não anonimização completa: quem possuir a chave consegue voltar a calcular o mesmo pseudónimo. Por isso, o resultado continua a ser tratado como dado pessoal.
 
+## Papéis e políticas de segurança
+
+### Quem vê o quê
+
+| Papel | Acesso | Onde |
+|---|---|---|
+| Analista | Vendas com data, produto, seller (estado e tier) e estado do cliente. Sem `order_id`, sem chave nem hash do cliente | `v_sales_analyst` |
+| Seller | Só as próprias vendas (pedidos, produtos, valores), sem dados do cliente | `v_sales_seller` |
+| DPO (encarregado da proteção de dados) | Registo de apagamentos: quando e quantos pedidos, sem o id de ninguém | `v_dpo_erasures` |
+| Engenheiro de dados | Raw e marts, para manter o pipeline; é o único com a chave do hash | tabelas |
+
+As views estão em [`sql/security_policies.sql`](../sql/security_policies.sql) e a verificação em [`tests/check_roles.py`](../tests/check_roles.py) ([saída](../evidence/roles_check.txt)).
+
+O DuckDB não tem utilizadores nem `GRANT`, por ser um banco embutido num ficheiro. Por isso, a regra é aplicada pela aplicação de cada papel, que só consulta a sua view. Num banco servidor (Postgres, Snowflake), as mesmas regras seriam `GRANT` por papel e *row-level security*.
+
+### Políticas
+
+| # | Política | Justificação |
+|---|---|---|
+| 1 | **Mínimo privilégio:** cada papel acede só à sua view; acesso às tabelas raw só para engenharia de dados | Proteção de dados desde a conceção e por defeito (RGPD, art. 25.º). Quem não precisa de um dado não o deve ver, e menos acessos significam menos risco numa fuga |
+| 2 | **Seller vê só as suas vendas:** filtro por linha com a variável da sessão (`SET VARIABLE seller_id`). Sem seller identificado, a view fica vazia | Os sellers são concorrentes entre si: preços, volumes e clientes de um são segredo comercial para os outros. Falhar fechado (sem identificação, nada) é mais seguro do que falhar aberto |
+| 3 | **Analistas sem identificadores:** nem o `customer_key`, nem o hash, nem o `order_id` | Minimização (RGPD, art. 5.º, n.º 1, al. c)): os relatórios de vendas não precisam de saber quem comprou. O `order_id` sai porque liga a venda ao pedido na raw, e o pedido ao cliente |
+| 4 | **Chave do hash fora do repositório**, em `~/.northmart/hash_key` com permissão só do dono (600), lida por variável de ambiente; sem ela o pipeline não corre. Se a chave vazar, gera-se uma nova e os hashes são recalculados | Com a chave, o pseudónimo volta à pessoa. Separar a chave dos dados é a condição da pseudonimização (RGPD, art. 4.º, n.º 5) |
+| 5 | **Retenção:** vendas 5 anos, raw 30 dias, contactos dos sellers contrato + 5 anos; no fim do prazo, aplica-se o procedimento de apagamento | Limitação da conservação (RGPD, art. 5.º, n.º 1, al. e); Lei 58/2019, art. 21.º); ver a secção "Base legal dos prazos" |
+| 6 | **Apagamento:** pedido respondido no prazo de um mês, executado com `src/erase_customer.py` em todas as camadas e registado em `erasure_register` | Direito ao apagamento (RGPD, art. 17.º) e prazo de resposta (art. 12.º, n.º 3). O registo permite ao DPO provar que o pedido foi cumprido sem guardar quem era a pessoa |
+| 7 | **Texto livre e contactos fora dos marts:** comentários das reviews e email/telefone dos sellers ficam só na raw; `tests/check_marts_sem_dados_pessoais.py` confere | O texto livre pode conter nomes, moradas ou telefones que nenhum teste prevê; não é preciso para nenhuma métrica |
+| 8 | **Cópias controladas:** o banco da PA1 e os exports antigos são apagados quando deixam de ser precisos; os ficheiros de dados e a chave nunca entram no git | Cada cópia é mais um sítio onde um apagamento tem de chegar e onde uma fuga pode acontecer |
+
 ## Implementação A2 em dbt
 
 O perfil DuckDB carrega `dbt/plugins/northmart_udfs.py` como plugin local. O plugin
