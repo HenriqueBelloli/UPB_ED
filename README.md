@@ -616,6 +616,7 @@ Os prazos seguem o RGPD e a Lei n.º 58/2019, com a justificativa no documento:
 - **Verificação:** [`evidence/pa3_a2_protection.txt`](evidence/pa3_a2_protection.txt).
   - O hash da dimensão confere com o HMAC do `customer_id` em 4 059 de 4 059 vendas.
   - Os 30 testes passam no dia 03, e o dia 09 continua barrado pelos mesmos 3 testes da PA2.
+  - Para ver a dimensão protegida (colunas, exemplos, clientes por estado e vendas ligadas): `python src/run_sql.py sql/show_protected_dim.sql`.
 
 **Por que o resultado é pseudonimizado, e não anonimizado.** Pseudonimizar é substituir o identificador por outro valor, de modo que os dados só voltam à pessoa com uma informação adicional guardada à parte (RGPD, art. 4.º, n.º 5). É o nosso caso:
 1. **Com a chave, a ligação volta.** Quem tem a chave e um `customer_id` calcula o mesmo hash e acha as compras da pessoa. Por isso a chave fica fora do repositório.
