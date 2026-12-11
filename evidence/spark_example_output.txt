@@ -1,0 +1,57 @@
+Spark 4.3.0: sessão criada em 4.9 s (20 núcleos)
+root
+ |-- order_id: string (nullable = true)
+ |-- order_item_id: long (nullable = true)
+ |-- date_key: integer (nullable = true)
+ |-- customer_key: integer (nullable = true)
+ |-- product_key: integer (nullable = true)
+ |-- seller_key: integer (nullable = true)
+ |-- order_status: string (nullable = true)
+ |-- price: double (nullable = true)
+ |-- freight_value: double (nullable = true)
+ |-- total_value: double (nullable = true)
+ |-- year_month: string (nullable = true)
+
+linhas: 112650  |  partições de leitura: 2
++----------+----------+-----+
+|year_month|receita   |itens|
++----------+----------+-----+
+|2016-09   |207.86    |5    |
+|2016-10   |44507.3   |342  |
+|2016-12   |10.9      |1    |
+|2017-01   |120098.27 |953  |
+|2017-02   |244959.35 |1936 |
+|2017-03   |368341.32 |2975 |
+|2017-04   |353842.98 |2660 |
+|2017-05   |503159.19 |4106 |
+|2017-06   |429916.61 |3571 |
+|2017-07   |492287.3  |4493 |
+|2017-08   |568245.79 |4882 |
+|2017-09   |621415.91 |4815 |
+|2017-10   |660179.62 |5300 |
+|2017-11   |1003862.14|8626 |
+|2017-12   |742183.79 |6300 |
+|2018-01   |945456.29 |8173 |
+|2018-02   |837895.43 |7597 |
+|2018-03   |981051.06 |8195 |
+|2018-04   |993592.98 |7957 |
+|2018-05   |992871.75 |7898 |
+|2018-06   |863265.53 |7060 |
+|2018-07   |878044.27 |7039 |
+|2018-08   |848860.1  |7216 |
+|2018-09   |145.0     |1    |
++----------+----------+-----+
+
+Plano físico da consulta:
+== Physical Plan ==
+AdaptiveSparkPlan isFinalPlan=false
++- Sort [year_month#10 ASC NULLS FIRST], true, 0
+   +- Exchange rangepartitioning(year_month#10 ASC NULLS FIRST, 200), ENSURE_REQUIREMENTS, [plan_id=142]
+      +- HashAggregate(keys=[year_month#10], functions=[sum(price#7), count(1)])
+         +- Exchange hashpartitioning(year_month#10, 200), ENSURE_REQUIREMENTS, [plan_id=139]
+            +- HashAggregate(keys=[year_month#10], functions=[partial_sum(price#7), partial_count(1)])
+               +- Project [price#7, year_month#10]
+                  +- Filter NOT order_status#6 IN (canceled,unavailable)
+                     +- FileScan parquet [order_status#6,price#7,year_month#10] Batched: true, DataFilters: [NOT order_status#6 IN (canceled,unavailable)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/mnt/c/Desenvolvimento/ED/PA/data/curated/fact_sales.parquet], PartitionFilters: [], PushedFilters: [Not(In(order_status, [canceled,unavailable]))], ReadSchema: struct<order_status:string,price:double,year_month:string>
+
+

@@ -50,18 +50,19 @@ Contagem esperada de linhas:
 ├── requirements.txt
 ├── mock_api.py     # API simulada da PA2 (uvicorn mock_api:app --port 8000)
 ├── pa2_env.sh      # ativa o venv e define as variáveis da PA2
-├── architecture/   # diagramas: star schema (PA1), pipeline (PA2)
+├── architecture/   # diagramas (PA1, PA2) e data_protection.md (PA3)
 ├── data/
 │   ├── source/     # CSVs da Olist, JSON de sellers e parquet da API (não versionado)
 │   ├── raw/        # respostas da API por data (PA2, não versionado)
-│   ├── staging/    # arquivos intermediários
+│   ├── staging/    # arquivos intermediários (Parquet do experimento da PA3, não versionado)
 │   └── curated/    # exports em Parquet e saídas finais
-├── sql/            # profiling.sql, build_model.sql, queries de benchmark, pa2_reset_fact.sql
-├── src/            # código Python: extração e carga da API (PA2), scripts auxiliares
+├── sql/            # SQL da PA1 e PA2; erase_customer.sql e security_policies.sql (PA3)
+├── src/            # código Python: extração e carga da API (PA2), erase_customer.py (PA3)
 ├── dbt/            # PA2: projeto dbt (staging, marts e testes)
 ├── airflow/
 │   └── dags/       # PA2: DAG northmart_daily
-├── tests/          # verificações fora do dbt (idempotência)
+├── tests/          # verificações fora do dbt (idempotência, papéis, marts sem dados pessoais)
+├── exploration/    # PA3 Parte B: scripts do Spark e diário (log.md)
 └── evidence/       # benchmark, saídas do dbt test, print da grid, contagens
 ```
 
@@ -710,4 +711,90 @@ As 8 políticas e a justificativa de cada uma estão em [`architecture/data_prot
 
 ### Parte B — Exploração de ferramenta
 
-_A preencher._
+**Ferramenta: Apache Spark 4.3.0** (PySpark, modo local `local[*]`). O diário completo, com o que falhou e como resolvemos, está em [`exploration/log.md`](exploration/log.md).
+
+#### Preparar (uma vez)
+
+O Spark corre numa JVM, então precisa de um Java além do pacote Python:
+
+```bash
+sudo apt install openjdk-21-jre-headless     # o Spark 4 aceita Java 17 ou 21
+pip install -r requirements.txt              # inclui pyspark==4.3.0
+```
+
+#### Tarefa 4 — Exemplo mínimo
+
+```bash
+python exploration/spark_example.py
+```
+
+[`exploration/spark_example.py`](exploration/spark_example.py) lê o `data/curated/fact_sales.parquet` da PA1 e calcula a receita e os itens por mês. Também mostra o esquema, as partições de leitura e o plano físico ([saída](evidence/spark_example_output.txt)).
+
+O resultado bate com a query 1 do benchmark da PA1. O que o exemplo mostra:
+- **Arranque:** a sessão leva cerca de 4–5 s para começar, porque arranca uma JVM.
+- **Execução preguiçosa:** as transformações só montam o plano; a leitura acontece na ação (`show`).
+- **Plano físico:** agregação parcial em cada partição, troca de dados entre partições (`Exchange`) e agregação final. São as mesmas fases que o Spark usa num cluster.
+
+#### Tarefa 5 — Experimento: Spark ou DuckDB com o volume da NorthMart?
+
+```bash
+python exploration/spark_vs_duckdb.py        # ~2 min; grava evidence/spark_vs_duckdb.csv
+python exploration/spark_q1_reescrita.py     # a q1 reescrita para o Spark
+```
+
+**Pergunta:** a mesma agregação é mais rápida no Spark ou no DuckDB com o nosso volume, e o que muda quando o volume cresce?
+
+**Método:**
+- as 3 queries do benchmark da PA1, com o mesmo SQL nos dois motores;
+- os mesmos ficheiros Parquet: a fato real (112 650 linhas) e cópias com 10x e 50x as linhas (5,6 milhões);
+- Spark com o padrão de 200 partições de *shuffle* e com 8;
+- 5 execuções de cada combinação, com a mediana das 4 últimas ("a quente");
+- as respostas são iguais nos 3 motores em todos os casos.
+
+**Resultados**, em segundos a quente ([`evidence/spark_vs_duckdb.txt`](evidence/spark_vs_duckdb.txt), [`.csv`](evidence/spark_vs_duckdb.csv)):
+
+| Query | Volume | DuckDB | Spark (200) | Spark (8) | Spark ÷ DuckDB |
+|---|---|---:|---:|---:|---:|
+| q1 receita por mês | 1x | 0,020 | 0,451 | 0,367 | 18–22x |
+| | 10x | 0,040 | 0,562 | 0,531 | 13–14x |
+| | 50x | 0,057 | 2,375 | 2,533 | 42–44x |
+| q2 um mês | 1x | 0,015 | 0,119 | 0,107 | 7–8x |
+| | 10x | 0,016 | 0,087 | 0,088 | 5x |
+| | 50x | 0,033 | 0,128 | 0,121 | 4x |
+| q3 top 5 categorias | 1x | 0,031 | 0,269 | 0,204 | 7–9x |
+| | 10x | 0,038 | 0,246 | 0,197 | 5–7x |
+| | 50x | 0,056 | 0,330 | 0,315 | 6x |
+
+Além disso, criar a sessão Spark custa 3,8 s, uma vez por processo.
+
+**Resposta: o DuckDB é 4 a 44 vezes mais rápido em todos os casos.** Por quê:
+1. **O Spark paga o custo de um sistema distribuído sem ter o benefício.** Cada query é dividida em tarefas, os dados trocam de partição (`Exchange`) e tudo é coordenado por uma JVM. Com 112 mil linhas, essa coordenação custa mais do que o cálculo. O DuckDB faz tudo num processo, sem trocar dados.
+2. **O volume quase não pesa ainda.** De 1x para 50x, o DuckDB passou de 0,02 s para 0,06 s. Na q2 e na q3, a diferença entre os motores **diminuiu** com o volume (de 8x para 4x): o custo fixo do Spark dilui-se. É essa a tendência que, com muito mais dados, inverteria o resultado.
+3. **Diminuir as partições de 200 para 8 quase não ajudou**, porque a execução adaptativa (AQE) do Spark já junta as partições pequenas sozinha.
+4. **A q1 com 50x foi o pior caso (42x)**, por causa do plano.
+   - Num `dim_date LEFT JOIN fato`, o Spark monta a tabela de hash com a fato inteira e envia-a a todas as tarefas; o DuckDB usa as 791 datas.
+   - Agregar a fato por dia antes da junção baixou o tempo de 2,37 s para 0,43 s, com a mesma resposta ([saída](evidence/spark_q1_reescrita.txt)).
+   - No Spark, a forma de escrever a query pesa mais.
+
+#### Tarefa 6 — Avaliação: a NorthMart deve adotar o Spark?
+
+O Spark serve para processar dados que não cabem, ou não são processados a tempo, numa só máquina. Ele divide o trabalho em tarefas que correm em paralelo num cluster, recupera-se da falha de uma máquina e lê diretamente de um data lake (Parquet, Delta, Iceberg). Também junta *batch*, *streaming* e machine learning numa só API.
+
+Não se deve usar quando os dados cabem numa máquina, que é o caso da NorthMart. A nossa fato tem 112 mil linhas e 5,7 MB em Parquet. Mesmo com 50 vezes mais (5,6 milhões de linhas), o DuckDB respondeu em menos de 0,06 s, enquanto o Spark levou entre 0,1 e 2,5 s, mais 4 s de arranque.
+
+O custo em complexidade é alto:
+- uma JVM e um Java para instalar e manter, além do Python;
+- configurações de memória e de partições;
+- planos que é preciso ler para descobrir problemas como o *broadcast* da fato na q1;
+- em produção, um cluster (Databricks, EMR ou Kubernetes) para pagar e operar.
+
+Nada disso tem retorno no volume atual.
+
+**Recomendação: não adotar agora.** O DuckDB com dbt e Airflow cobre a NorthMart com folga e é mais simples de explicar e manter.
+
+Faz sentido reavaliar se:
+- a fato passar das centenas de milhões de linhas;
+- o pipeline diário deixar de caber na janela da noite numa máquina;
+- surgir uma necessidade de *streaming* ou de processar o data lake inteiro.
+
+Como os dados já estão em Parquet, a migração seria gradual: as mesmas queries SQL correram no Spark sem alterações.

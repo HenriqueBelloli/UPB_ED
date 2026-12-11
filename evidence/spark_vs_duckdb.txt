@@ -1,0 +1,42 @@
+[1x] q1_receita_por_mes: respostas iguais nos 3 motores: True
+[1x] q2_um_mes: respostas iguais nos 3 motores: True
+[1x] q3_top5_categorias: respostas iguais nos 3 motores: True
+[10x] q1_receita_por_mes: respostas iguais nos 3 motores: True
+[10x] q2_um_mes: respostas iguais nos 3 motores: True
+[10x] q3_top5_categorias: respostas iguais nos 3 motores: True
+[50x] q1_receita_por_mes: respostas iguais nos 3 motores: True
+[50x] q2_um_mes: respostas iguais nos 3 motores: True
+[50x] q3_top5_categorias: respostas iguais nos 3 motores: True
+
+Sessão Spark: 3.80 s para criar (JVM + contexto), uma vez por processo
+
+volume     linhas  query               motor               a frio (s)  a quente (s)  vs DuckDB
+1x         112650  q1_receita_por_mes  duckdb                   0.027         0.020       1.0x
+1x         112650  q1_receita_por_mes  spark_padrao             2.162         0.451      22.1x
+1x         112650  q1_receita_por_mes  spark_8_particoes        0.326         0.367      18.0x
+1x         112650  q2_um_mes           duckdb                   0.022         0.015       1.0x
+1x         112650  q2_um_mes           spark_padrao             0.265         0.119       8.2x
+1x         112650  q2_um_mes           spark_8_particoes        0.113         0.107       7.4x
+1x         112650  q3_top5_categorias  duckdb                   0.037         0.031       1.0x
+1x         112650  q3_top5_categorias  spark_padrao             0.367         0.269       8.6x
+1x         112650  q3_top5_categorias  spark_8_particoes        0.230         0.204       6.5x
+10x       1126500  q1_receita_por_mes  duckdb                   0.027         0.040       1.0x
+10x       1126500  q1_receita_por_mes  spark_padrao             0.558         0.562      14.1x
+10x       1126500  q1_receita_por_mes  spark_8_particoes        0.538         0.531      13.3x
+10x       1126500  q2_um_mes           duckdb                   0.016         0.016       1.0x
+10x       1126500  q2_um_mes           spark_padrao             0.094         0.087       5.3x
+10x       1126500  q2_um_mes           spark_8_particoes        0.095         0.088       5.4x
+10x       1126500  q3_top5_categorias  duckdb                   0.040         0.038       1.0x
+10x       1126500  q3_top5_categorias  spark_padrao             0.266         0.246       6.5x
+10x       1126500  q3_top5_categorias  spark_8_particoes        0.202         0.197       5.2x
+50x       5632500  q1_receita_por_mes  duckdb                   0.041         0.057       1.0x
+50x       5632500  q1_receita_por_mes  spark_padrao             1.783         2.375      41.6x
+50x       5632500  q1_receita_por_mes  spark_8_particoes        2.389         2.533      44.4x
+50x       5632500  q2_um_mes           duckdb                   0.027         0.033       1.0x
+50x       5632500  q2_um_mes           spark_padrao             0.144         0.128       3.9x
+50x       5632500  q2_um_mes           spark_8_particoes        0.142         0.121       3.7x
+50x       5632500  q3_top5_categorias  duckdb                   0.053         0.056       1.0x
+50x       5632500  q3_top5_categorias  spark_padrao             0.371         0.330       5.9x
+50x       5632500  q3_top5_categorias  spark_8_particoes        0.310         0.315       5.7x
+
+Gravado em evidence/spark_vs_duckdb.csv

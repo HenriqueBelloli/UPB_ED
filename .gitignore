@@ -39,3 +39,6 @@ dbt/.user.yml
 # Chave do hash (PA3): nunca dentro do repositório; fica em ~/.northmart/hash_key
 hash_key
 *.key
+
+# Arquivos intermediários do experimento Spark x DuckDB (PA3): gerados de novo pelo script
+data/staging/*.parquet
