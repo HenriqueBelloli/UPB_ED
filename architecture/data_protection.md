@@ -39,11 +39,23 @@ Nota: como os dados da Olist são de 2016 a 2018, com a data de hoje todas as ve
 | `order_id` | Identificador indireto | Mantido como chave técnica | Identificar a encomenda e garantir a unicidade dos itens | 5 anos |
 | `customer_id` | Identificador | Pseudonimizado nos marts | Ligar a encomenda ao cliente | 30 dias em raw; 5 anos protegido |
 | `order_status` | Não pessoal | Mantido | Analisar o estado operacional | 5 anos |
-| `order_purchase_timestamp` | Quase-identificador | Mantido com a granularidade necessária | Analisar vendas por período | 5 anos |
-| `order_approved_at` | Quase-identificador | Mantido se necessário | Analisar o tempo de aprovação | 5 anos |
-| `order_delivered_carrier_date` | Quase-identificador | Mantido se necessário | Analisar o tempo até à transportadora | 5 anos |
-| `order_delivered_customer_date` | Quase-identificador | Mantido se necessário | Analisar o tempo de entrega | 5 anos |
-| `order_estimated_delivery_date` | Não pessoal | Mantido | Comparar previsão e entrega | 5 anos |
+| `order_purchase_timestamp` | Quase-identificador | Generalizado para o dia nos marts (`date_key`) | Analisar vendas por período | 30 dias em raw; 5 anos como dia |
+| `order_approved_at` | Quase-identificador | Fica só na raw (não entra nos marts) | — | 30 dias em raw |
+| `order_delivered_carrier_date` | Quase-identificador | Fica só na raw | — | 30 dias em raw |
+| `order_delivered_customer_date` | Quase-identificador | Fica só na raw | — | 30 dias em raw |
+| `order_estimated_delivery_date` | Não pessoal | Fica só na raw | — | 30 dias em raw |
+
+## Raw order items
+
+| Campo | Classe | Tratamento | Finalidade | Retenção |
+|---|---|---|---|---:|
+| `order_id` | Identificador indireto | Mantido como chave técnica | Ligar o item à encomenda | 5 anos |
+| `order_item_id` | Não pessoal | Mantido | Identificar o item dentro da encomenda | 5 anos |
+| `product_id` | Não pessoal | Mantido (via `dim_product`) | Analisar vendas por produto e categoria | 5 anos |
+| `seller_id` | Identificador indireto do seller | Mantido (via `dim_seller`) | Analisar vendas por seller | 5 anos |
+| `shipping_limit_date` | Não pessoal | Fica só na raw | — | 30 dias em raw |
+| `price` | Não pessoal | Mantido | Calcular receita | 5 anos |
+| `freight_value` | Não pessoal | Mantido | Calcular o valor do frete | 5 anos |
 
 ## Raw API orders
 
@@ -55,7 +67,7 @@ Nota: como os dados da Olist são de 2016 a 2018, com a data de hoje todas as ve
 | `product_id` | Não pessoal | Mantido | Ligar o item ao produto | 5 anos |
 | `seller_id` | Identificador indireto do seller | Mantido como chave técnica | Ligar o item ao seller | 5 anos |
 | `order_status` | Não pessoal | Mantido | Analisar o estado da encomenda | 5 anos |
-| `order_purchase_timestamp` | Quase-identificador | Mantido | Analisar o momento da compra | 5 anos |
+| `order_purchase_timestamp` | Quase-identificador | Generalizado para o dia nos marts (`date_key`) | Analisar vendas por período | 30 dias em raw; 5 anos como dia |
 | `price` | Não pessoal | Mantido | Calcular receita | 5 anos |
 | `freight_value` | Não pessoal | Mantido | Calcular o valor do frete | 5 anos |
 | `_run_date` | Não pessoal | Mantido temporariamente | Identificar o lote processado | 30 dias em raw |
@@ -84,7 +96,7 @@ Os estados têm pelo menos 46 clientes, por isso o estado generalizado oferece m
 | `profile.joined_on` | Quase-identificador | Mantido para validação de negócio | Confirmar que não há vendas antes da entrada | 5 anos |
 | `contact.email` | Identificador direto | Fora dos marts | Contacto operacional | Durante o contrato + 5 anos |
 | `contact.phone` | Identificador direto | Fora dos marts | Contacto operacional | Durante o contrato + 5 anos |
-| `shipping.carriers` | Não pessoal | Mantido | Analisar transportadoras | 5 anos |
+| `shipping.carriers` | Não pessoal | Fica só na raw (não entra na `dim_seller`) | — | 30 dias em raw |
 | `shipping.handling_days` | Não pessoal | Mantido | Analisar o tempo de preparação | 5 anos |
 
 ## Dados que ficam fora dos marts
@@ -97,10 +109,10 @@ Os estados têm pelo menos 46 clientes, por isso o estado generalizado oferece m
 
 ## Estratégias de proteção
 
-- O cliente será pseudonimizado com hash com chave, calculado no dbt através de uma função Python que lê `NORTHMART_HASH_KEY` do ambiente.
+- O cliente é pseudonimizado com hash com chave, calculado no dbt através de uma função Python que lê `NORTHMART_HASH_KEY` do ambiente.
 - A chave fica fora do repositório, do zip e da base de dados.
-- A localização será generalizada para `state`.
-- A exclusão usará um novo identificador aleatório para manter as vendas sem manter a ligação à pessoa apagada.
+- A localização é generalizada para `state`, e a data da compra para o dia.
+- A exclusão usa um novo identificador aleatório para manter as vendas sem manter a ligação à pessoa apagada.
 
 O hash com chave é pseudonimização, não anonimização completa: quem possuir a chave consegue voltar a calcular o mesmo pseudónimo. Por isso, o resultado continua a ser tratado como dado pessoal.
 
@@ -221,3 +233,10 @@ identificável; deixam de ser dados pessoais e podem continuar na análise.
   da origem, a política é apagá-lo depois da PA1, em vez de manter duas cópias.
 - **Histórico do git**: as versões antigas dos Parquet continuam no histórico do
   repositório. Removê-las exige reescrever o histórico.
+- **Cópias de trabalho**: o CSV da fato (`data/curated/fact_sales.csv`, base do
+  benchmark da PA1) é reescrito pelo script; os Parquet multiplicados do
+  experimento da Parte B (`data/staging/`) são apagados e gerados de novo a partir
+  do Parquet já corrigido.
+- **Evidência da entrega**: o README e `evidence/erasure_before_after.txt` citam o
+  `customer_id` apagado, para que a exclusão possa ser conferida. Numa operação
+  real, o relatório guardaria só o `erasure_id` do registo.

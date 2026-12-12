@@ -2,7 +2,7 @@
 erase_customer.py
 
 PA3, Tarefa 3: apaga um cliente (direito ao apagamento) em todas as
-camadas: tabelas raw, marts, JSON de data/raw/ e Parquet de data/curated/.
+camadas: tabelas raw, marts, JSON de data/raw/ e exports de data/curated/.
 
 Estratégia: apagar a pessoa sem apagar as vendas. Os dados pessoais saem;
 os pedidos ficam ligados a um token aleatório novo e a uma linha ANON da
@@ -15,7 +15,7 @@ Passos:
   3. com --dry-run, para aqui: só mostra o que seria apagado;
   4. cria o token novo e executa o sql/erase_customer.sql (raw e marts,
      numa transação);
-  5. reescreve os JSON e os Parquet;
+  5. reescreve os JSON e os exports (Parquet e, se existir, o CSV);
   6. conta de novo ("depois") e mostra os totais, que não podem mudar.
 
 Uso (a partir da raiz do repositório, com source pa2_env.sh):
@@ -39,6 +39,8 @@ DB_PATH = os.environ.get("NORTHMART_DB", str(REPO / "data" / "northmart_pa2.duck
 RAW_DIR = REPO / "data" / "raw"
 PARQUET = REPO / "data" / "curated" / "fact_sales.parquet"
 PARTICIONADO = REPO / "data" / "curated" / "fact_sales_partitioned"
+# O CSV da fato (export da PA1, base do benchmark; não versionado)
+CSV = REPO / "data" / "curated" / "fact_sales.csv"
 
 # Leitura do Parquet: o arquivo único e as partições (year_month vem do
 # nome da pasta, por isso hive_partitioning)
@@ -80,6 +82,8 @@ def contagens(con, ids):
         "curated_parquet": f"SELECT count(*) FROM {LER_PARQUET} WHERE customer_key IN (SELECT customer_key FROM erase_old)",
         "curated_parquet_partitioned": f"SELECT count(*) FROM {LER_PARTICIONADO} WHERE customer_key IN (SELECT customer_key FROM erase_old)",
     }
+    if CSV.exists():
+        consultas["curated_csv"] = f"SELECT count(*) FROM read_csv('{CSV}') WHERE customer_key IN (SELECT customer_key FROM erase_old)"
     resultado = {nome: con.execute(sql).fetchone()[0] for nome, sql in consultas.items()}
     resultado["raw_json_items"] = contar_json(ids)
     return resultado
@@ -101,8 +105,8 @@ def totais(con):
     }
 
 
-def reescrever_parquet(con):
-    """Grava os Parquet de novo com a chave ANON no lugar das chaves da pessoa.
+def reescrever_exports(con):
+    """Grava os exports de data/curated/ de novo com a chave ANON no lugar das chaves da pessoa.
 
     O REPLACE troca só a coluna customer_key e mantém a ordem das colunas.
     O DuckDB não grava por cima do arquivo que está lendo, então grava ao
@@ -124,6 +128,10 @@ def reescrever_parquet(con):
                 f"TO '{temporario}' (FORMAT parquet, PARTITION_BY (year_month))")
     shutil.rmtree(PARTICIONADO)
     temporario.replace(PARTICIONADO)
+
+    # O CSV é a mesma fato em texto: gravado de novo a partir do Parquet já corrigido
+    if CSV.exists():
+        con.execute(f"COPY (SELECT * FROM {LER_PARQUET}) TO '{CSV}' (FORMAT csv, HEADER)")
 
 
 # ---------------------------------------------------------------------
@@ -200,7 +208,7 @@ except Exception:
 
 # 5. Os arquivos
 reescrever_json(ids, token)
-reescrever_parquet(con)
+reescrever_exports(con)
 
 # 6. Contagens depois e totais
 resultado = {

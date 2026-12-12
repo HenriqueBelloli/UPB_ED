@@ -591,7 +591,7 @@ A numeração das chaves é a mesma da PA1, então a `fact_sales` continua ligad
 
 #### Tarefa 1 — Inventário de dados pessoais
 
-Cada campo de `raw_orders`, `raw_api_orders`, `raw_customers` e `raw_seller_profiles` está classificado como identificador, quase-identificador ou não pessoal. O inventário também registra o tratamento de cada um, a finalidade e o prazo de retenção: [`architecture/data_protection.md`](architecture/data_protection.md).
+Cada campo de `raw_orders`, `raw_order_items`, `raw_api_orders`, `raw_customers` e `raw_seller_profiles` está classificado como identificador, quase-identificador ou não pessoal. O inventário também registra o tratamento de cada um, a finalidade e o prazo de retenção: [`architecture/data_protection.md`](architecture/data_protection.md).
 
 Os prazos seguem o RGPD e a Lei n.º 58/2019, com a justificativa no documento:
 
@@ -623,7 +623,7 @@ Os prazos seguem o RGPD e a Lei n.º 58/2019, com a justificativa no documento:
 **Por que o resultado é pseudonimizado, e não anonimizado.** Pseudonimizar é substituir o identificador por outro valor, de modo que os dados só voltam à pessoa com uma informação adicional guardada à parte (RGPD, art. 4.º, n.º 5). É o nosso caso:
 1. **Com a chave, a ligação volta.** Quem tem a chave e um `customer_id` calcula o mesmo hash e acha as compras da pessoa. Por isso a chave fica fora do repositório.
 2. **O hash é estável.** O mesmo cliente tem sempre o mesmo hash, e é isso que permite junções e contagens de clientes recorrentes. Mas também permite juntar todas as compras de uma pessoa.
-3. **Os quase-identificadores continuam lá.** O estado, junto com o horário exato da compra e o produto, ainda pode isolar uma pessoa.
+3. **Os quase-identificadores continuam lá.** O estado, junto com o dia da compra e o produto, ainda pode isolar uma pessoa.
 
 Os dados continuam sendo pessoais pelo RGPD (considerando 26) e precisam das mesmas proteções. Anonimizados seriam dados sem nenhuma forma razoável de voltar à pessoa, nem com a chave.
 
@@ -647,7 +647,7 @@ python src/erase_customer.py <customer_id>               # apaga
    - troca o id pelo token na `raw_orders` e na `raw_api_orders`;
    - cria a linha `ANON` na `dim_customer`, passa as vendas para ela e apaga as linhas antigas;
    - registra a exclusão em `erasure_register`, sem guardar o id.
-3. Reescreve os JSON de `data/raw/` e os Parquet de `data/curated/` (o arquivo único e as partições).
+3. Reescreve os JSON de `data/raw/` e os exports de `data/curated/`: os Parquet (o arquivo único e as partições) e o CSV da fato, se existir.
 
 **Execução:** o cliente `852e5ea6e9d74416ddf88bdbdb3189b9` é uma pessoa com 7 `customer_id` ([`evidence/erasure_before_after.txt`](evidence/erasure_before_after.txt)).
 
@@ -679,7 +679,8 @@ Na gravação do vídeo, foi apagado um segundo cliente (`790b7e044becdf5408d21b
 - os CSV de `data/source/` são a cópia da origem, que o enunciado proíbe editar;
 - recarregar a raw a partir deles traria o cliente de volta;
 - o banco da PA1 é outra cópia e deve ser apagado;
-- as versões antigas dos Parquet continuam no histórico do git.
+- as versões antigas dos Parquet continuam no histórico do git;
+- a evidência cita o `customer_id` apagado, para a exclusão poder ser conferida.
 
 #### Papéis e políticas de segurança
 
