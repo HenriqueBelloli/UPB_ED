@@ -1,23 +1,15 @@
 {{ config(materialized='table') }}
 
-with source_customers as (
-    select
-        trim(customer_id) as customer_id,
-        trim(customer_unique_id) as customer_unique_id,
-        upper(nullif(trim(customer_state), '')) as customer_state
-    from {{ source('northmart', 'raw_customers') }}
-),
-numbered as (
-    select
-        row_number() over (order by customer_id) as customer_key,
-        keyed_hash(customer_id) as customer_hash,
-        keyed_hash(customer_unique_id) as customer_unique_hash,
-        customer_state
-    from source_customers
-)
-select
-    cast(customer_key as integer) as customer_key,
-    customer_hash,
-    customer_unique_hash,
-    customer_state
-from numbered
+-- Clientes protegidos (PA3, Tarefa 2), a partir da raw_customers:
+--   * customer_id e customer_unique_id viram hash com chave (keyed_hash,
+--     registado por dbt/plugins/northmart_udfs.py);
+--   * a localização fica só no estado: a cidade e o CEP não entram;
+--   * customer_key: a mesma numeração da dim_customer da PA1 (ordem do
+--     customer_id). A dim_customer usa-a na primeira carga.
+
+SELECT
+    CAST(row_number() OVER (ORDER BY trim(customer_id)) AS INTEGER) AS customer_key,
+    keyed_hash(trim(customer_id))                                   AS customer_hash,
+    keyed_hash(trim(customer_unique_id))                            AS customer_unique_hash,
+    upper(nullif(trim(customer_state), ''))                         AS customer_state
+FROM {{ source('northmart', 'raw_customers') }}

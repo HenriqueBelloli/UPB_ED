@@ -11,7 +11,7 @@ Plataforma de dados da NorthMart construída em três etapas (PA1, PA2, PA3) par
 
 ## Setup
 
-O `requirements.txt` é o da disciplina e serve para a PA1 e a PA2. Ele pede **Python 3.12** e inclui o Airflow, que não roda nativamente no Windows, por isso o ambiente é montado no Ubuntu do WSL (ou noutro Linux/macOS). O passo a passo está em [PA2 → Preparar o ambiente](#preparar-o-ambiente-ubuntu-no-wsl). Ele cria o venv em `~/venvs/northmart`.
+O `requirements.txt` serve para as três PAs (a PA3 acrescenta o `pyspark`). Ele pede **Python 3.12** e inclui o Airflow, que não roda nativamente no Windows, por isso o ambiente é montado no Ubuntu do WSL (ou noutro Linux/macOS). O passo a passo está em [PA2 → Preparar o ambiente](#preparar-o-ambiente-ubuntu-no-wsl). Ele cria o venv em `~/venvs/northmart`.
 
 Para rodar os scripts da PA1, basta ativar o venv, a partir da raiz do repositório:
 
@@ -367,6 +367,8 @@ API (mock_api.py) → extract → data/raw/<data>/ → load → raw_api_orders �
 
 Diagrama completo, papel de cada tarefa e decisões: [`architecture/pipeline.md`](architecture/pipeline.md).
 
+Esta seção descreve o pipeline como foi entregue na PA2. Na PA3, o cliente passou a ser identificado por um hash: o `stg_api_orders` guarda o `customer_hash` em vez do `customer_id`, a `dim_customer` passou a ser um modelo dbt e os testes passaram de 19 para 30 (ver [PA3, Tarefa 2](#tarefa-2--proteção-no-pipeline)).
+
 ### Preparar o ambiente (Ubuntu no WSL)
 
 O Airflow não roda nativamente no Windows, por isso a PA2 roda no Ubuntu do WSL. O repositório continua em `C:` e é acessado por `/mnt/c/...`. Os passos abaixo são feitos uma única vez.
@@ -477,7 +479,7 @@ Script: [`src/extract_orders.py`](src/extract_orders.py) e carga em [`src/load_r
 | Item | Valor |
 |---|---|
 | Tabela de entrada do dbt | `raw_api_orders`: `order_id`, `order_item_id`, `customer_id`, `product_id`, `seller_id`, `order_status`, `order_purchase_timestamp`, `price`, `freight_value` (todas VARCHAR), `_run_date` (DATE), `_source_file`, `_loaded_at` |
-| Dimensões | `dim_date`, `dim_customer`, `dim_product`, `dim_seller`, como o `build_model.sql` da PA1 as construiu |
+| Dimensões | `dim_date`, `dim_product`, `dim_seller`, como o `build_model.sql` da PA1 as construiu (e a `dim_customer`, que na PA3 passou para o dbt) |
 | Dia a processar | variável dbt `run_date`, ex.: `--vars '{run_date: 2018-05-03}'` |
 | Banco | `profiles.yml` com `path: "{{ env_var('NORTHMART_DB') }}"` |
 | Comandos chamados pela DAG | `dbt run --select staging`, `dbt test --select staging`, `dbt run --select marts` |
@@ -573,7 +575,7 @@ Documento completo (inventário, retenção, estratégias e limitações): [`arc
 
 ```bash
 mkdir -p ~/.northmart && chmod 700 ~/.northmart
-openssl rand -hex 32 > ~/.northmart/hash_key      # ou a chave que o grupo já usa
+openssl rand -hex 32 > ~/.northmart/hash_key      # gera uma chave aleatória de 64 caracteres
 chmod 600 ~/.northmart/hash_key
 ```
 
@@ -671,6 +673,8 @@ Depois da exclusão, o pipeline rodou de novo para o dia 03, que tinha itens del
 - as 4 vendas continuam na linha `ANON`;
 - o id apagado não voltou.
 
+Na gravação do vídeo, foi apagado um segundo cliente (`790b7e044becdf5408d21b59cdc85b10`, 4 `customer_id`), com o mesmo resultado. Por isso o `erasure_register` tem duas exclusões.
+
 **Limitações** (detalhes no documento):
 - os CSV de `data/source/` são a cópia da origem, que o enunciado proíbe editar;
 - recarregar a raw a partir deles traria o cliente de volta;
@@ -739,7 +743,7 @@ O resultado bate com a query 1 do benchmark da PA1. O que o exemplo mostra:
 #### Tarefa 5 — Experimento: Spark ou DuckDB com o volume da NorthMart?
 
 ```bash
-python exploration/spark_vs_duckdb.py        # ~2 min; grava evidence/spark_vs_duckdb.csv
+python exploration/spark_vs_duckdb.py        # cerca de 1 min; grava evidence/spark_vs_duckdb.csv
 python exploration/spark_q1_reescrita.py     # a q1 reescrita para o Spark
 ```
 

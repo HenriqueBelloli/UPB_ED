@@ -11,7 +11,7 @@
 --
 -- Este arquivo é executado por src/erase_customer.py, que antes:
 --   1. acha todos os customer_id da mesma pessoa (customer_unique_id);
---   2. cria as tabelas temporárias com os parâmetros:
+--   2. cria as tabelas temporárias que este SQL usa:
 --        erase_ids(customer_id)               ids da pessoa
 --        erase_orders(order_id)               pedidos dela
 --        erase_old(customer_hash, customer_key) linhas dela na dim_customer
@@ -38,9 +38,10 @@ UPDATE raw_orders
 SET customer_id = (SELECT token FROM erase_new)
 WHERE customer_id IN (SELECT customer_id FROM erase_ids);
 
+-- (na raw_api_orders o id pode vir com espaços, por isso o trim)
 UPDATE raw_api_orders
 SET customer_id = (SELECT token FROM erase_new)
-WHERE customer_id IN (SELECT customer_id FROM erase_ids);
+WHERE trim(customer_id) IN (SELECT customer_id FROM erase_ids);
 
 -- 4. Linha ANON na dimensão: chave nova, hash do token, sem atributos.
 --    O staging calcula o mesmo hash para o token, então as próximas

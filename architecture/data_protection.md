@@ -136,8 +136,8 @@ O DuckDB não tem utilizadores nem `GRANT`, por ser um banco embutido num fichei
 
 O perfil DuckDB carrega `dbt/plugins/northmart_udfs.py` como plugin local. O plugin
 regista a função SQL `keyed_hash`, que calcula HMAC-SHA256 com a chave existente em
-`NORTHMART_HASH_KEY`. Se a variável não existir, estiver vazia ou for demasiado
-curta, a ligação do dbt falha antes de executar os modelos.
+`NORTHMART_HASH_KEY`. Se a variável não existir ou estiver vazia, o dbt falha
+antes de executar os modelos.
 
 O fluxo protegido é:
 
@@ -173,14 +173,14 @@ Durante uma transação DuckDB:
 
 - elimina o cliente de `raw_customers`;
 - elimina as reviews dos pedidos relacionados;
-- substitui o `customer_id` em `raw_orders` e `raw_api_orders` por um UUID aleatório;
-- substitui os identificadores correspondentes nos JSON da API;
+- substitui o `customer_id` em `raw_orders` e `raw_api_orders` por um token aleatório (`erased_<uuid>`);
 - remove a linha antiga de `dim_customer`;
 - cria uma linha `ANON` com novo hash e nova surrogate key;
 - aponta as vendas existentes para essa nova surrogate key, preservando linhas e receita;
 - regista a execução sem guardar uma tabela de correspondência.
 
-Os Parquet são reescritos para trocar a surrogate key antiga pela chave anónima.
+Depois da transação, o script troca o `customer_id` pelo mesmo token nos JSON da API e
+reescreve os Parquet, trocando a surrogate key antiga pela chave anónima.
 O modo `--dry-run` mostra o impacto sem modificar dados. A evidência da execução
 deve ser guardada com:
 
